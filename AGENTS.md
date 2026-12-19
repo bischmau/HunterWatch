@@ -31,7 +31,7 @@ Der auslieferbare Addon-Ordner ist `HunterWatch/`. Die Projektübersicht steht i
 
 - Aktualisiere `HunterWatch/README.txt` bei Änderungen an Befehlen, Einstellungen oder Standardwerten.
 - Aktualisiere `README.md` bei Änderungen der Funktionsübersicht oder Installation.
-- Verwende das Open Knowledge Format (OKF) unter `knowledge/` mit `index.md` als Einstiegspunkt.
+- Verwende das Open Knowledge Format (OKF) unter `knowledge/` mit `index.md` als Einstiegspunkt. Falls der Ordner oder die Datai noch nicht existieren erstelle es selbstständig.
 - Dokumentiere relevantes, nicht unmittelbar aus dem Code ersichtliches Wissen, insbesondere Designentscheidungen, Berechnungsregeln und technische Einschränkungen.
 - Halte Wissensdateien kompakt, thematisch getrennt, redundanzfrei und aktuell.
 - Lies Wissensdateien nur bei konkretem Bedarf. Aktualisiere sie nur bei tatsächlichen Wissensänderungen.
@@ -51,8 +51,7 @@ Der auslieferbare Addon-Ordner ist `HunterWatch/`. Die Projektübersicht steht i
 
 ## Prüfung
 
-- Prüfe Änderungen mit `git diff --check`.
-- Prüfe geänderte Lua-Dateien mit einem kompatiblen Lua-Parser, falls verfügbar.
+- Führe `.\Check-HunterWatch.ps1` für Git-Diff, Versionsangaben und Lua-5.1-Syntax aus.
 - Prüfe Laufzeitänderungen nach ausdrücklich beauftragter Testinstallation mit `/reload` im betroffenen Spielablauf.
 - Nenne ausstehende WoW-Laufzeitprüfungen.
 
@@ -69,3 +68,4 @@ Der auslieferbare Addon-Ordner ist `HunterWatch/`. Die Projektübersicht steht i
 - Greife nur bei Bedarf auf das Remote-Repository zu.
 - Pushe keine sensiblen oder privaten Daten.
 - Führe Pulls, Commits und Pushes nur auf ausdrücklichen Auftrag durch.
+- Führe bei einem beauftragten Git-Push `./Push-HunterWatch.ps1 -Message '<Commit-Nachricht>'` aus dem Repository-Stamm aus. Das Skript committet den aktuellen lokalen Stand bei Änderungen und pusht auf den konfigurierten Upstream.

@@ -1,4 +1,4 @@
-HunterWatch 1.4.222
+HunterWatch 1.4.237
 World of Warcraft: Forever 1.60.1
 
 INSTALLATION
@@ -10,15 +10,18 @@ Esc > Options > AddOns > HunterWatch
 Set separate raid warning durations under Ammunition, Feign Death, and Pet.
 Each accepts 4 to 15 seconds (default: 6).
 Use Search to find and edit settings by name, category, or dropdown value.
-/hw opens the options. Set Main spec under Raid Check for a one-time chat warning
-when entering a dungeon, battleground, or raid on a different spec.
+/hw opens the options. Set Raid specialization under Raid Check to Primary or
+Secondary to check your active dual spec in the raid check and warn once in
+chat when entering a dungeon, battleground, or raid on the other spec.
+The specialization check is disabled by default. If you previously selected
+a talent tree for this check, choose your dual spec here.
 Automatic PvE tracking is limited to Marksmanship by default. When enabled for
-your build, instance entry tracking selects a type once in supported dungeons
-and raids. Inside, tracking can be changed manually.
+your build, instance entry tracking selects a type in supported dungeons and
+raids on entry and after resurrection. Inside, tracking can be changed manually.
 /hw status shows your aspect, Trueshot Aura, pet, tracking, and ammo status.
 Use /hw aspects, /hw trueshot, /hw tracking, /hw pet, /hw feign, /hw ammo,
 or /hw raid to run one check. The feign check reports whether a hostile creature targets you
-right now. The raid check can be run outside a raid.
+right now. The raid check can be run outside a raid and confirms when all checks pass.
 
 ASPECTS
 Each content type can require a learned aspect, accept any aspect, or disable
@@ -70,8 +73,11 @@ units when WoW provides a supported tracking type.
 Choose Track Humanoids (default), Track Hidden, or Disabled under PvP tracking.
 Track Hidden improves stealth detection. HunterWatch clears creature tracking
 after you leave a dungeon, raid, or battleground and waits for a new eligible
-target in the open world. Marksmanship warns during combat if no tracking is
-active. Automatic tracking is disabled in arenas.
+target in the open world. Under Auto Tracking, set "Tracking warning spec" to
+Primary (default) or Secondary. On that dual spec, HunterWatch warns in chat
+during combat and on screen in dungeons and raids when no tracking is active.
+Toggle its sound under Raid Check with "Tracking warning sound" (enabled by default).
+Automatic tracking is disabled in arenas.
 
 PET
 With Show low pet health icon enabled, left-click the default pet frame's
@@ -83,9 +89,10 @@ The warning only appears if the pet is still dead.
 The optional low-health reminder overlays the default pet frame's happiness
 indicator with a glowing Mend Pet icon below 25% health by default. It is off
 by default. Set the threshold from 1% to 100% on the Pet page.
-A missing pet only triggers a warning
-when Beast Mastery has more talent points than either other tree and the pet was
-not intentionally dismissed. The happiness warning is enabled by default and
+Set "Track pet on" to Primary, Secondary, or Both (default) for automatic pet
+warnings and the low-health icon. The old Beast Mastery restriction migrates
+to Primary. Intentionally dismissing your pet suppresses
+the missing-pet warning. The happiness warning is enabled by default and
 alerts in chat one minute after Call Pet or Revive Pet if your active pet is
 Content or Unhappy. Further warnings appear four seconds after combat ends,
 at most once every five minutes.
@@ -100,12 +107,26 @@ it stays silent.
 The join report follows the ammunition alert check, including when that check
 waits for combat to end.
 Durability is shown when the lowest item is below the minimum.
+In raid instances, a separate on-screen and chat alert warns when any equipped
+item is below 25% durability. The alert can trigger again once all equipped
+items are at or above 25% durability.
 Available personal bank stock is shown separately for supplies. Only carried
 items count toward the minimums.
 Battleground and arena groups are excluded.
+The Buff food, Flask, Elixir, and Combat potion dropdowns offer suggested items. Choose
+"Enter custom item…" or select the existing custom item to edit it. Enter
+an item ID or paste an item link, then press Enter to save. Choose "Skip item"
+to clear the selection.
+The combat potion check starts disabled. Selecting a potion checks for at
+least 5 carried by default.
+In raid instances, HunterWatch shows an on-screen and chat alert at 5, 4, 3, 2,
+and 1 minute remaining for Well Fed and the configured elixir or flask. Toggle
+this under Raid Check with "Warn before consumable buffs expire" (enabled by default). Elixir and flask
+alerts use the configured item IDs independently of their stock thresholds.
+Toggle the sound with "Consumable buff warning sound" (enabled by default).
 Defaults are 20 Swiftstrike Steaks, 20 drinks at Morning Glory Dew tier or
 better, 2 Flasks of Distilled Wisdom, 5 Elixirs of the Mongoose, 5 Major
-Healing Potions, 5 Major Mana Potions, 1,600 compatible
+Healing Potions, 5 Major Mana Potions, 3,200 compatible
 shots of Thorium ammo or better in carried bags, and at least 75% durability on each equipped item with
 durability. Set a threshold to zero to skip it. Optionally select a saved
 equipment set to check whether it is fully equipped. Test check reports shortages and unavailable checks in chat.

@@ -74,10 +74,10 @@ local function test(kind)
     return {label = "Test alert", action = function() Watch.Test(kind) end}
 end
 
-local function numericInput(page, row, x, y, apply)
+local function numericInput(page, row, x, y, apply, width)
     local db, key = Watch.db, row.key
     local control = CreateFrame("EditBox", nil, page, "InputBoxTemplate")
-    control:SetSize(row.itemID and 115 or 70, 23)
+    control:SetSize(width or 70, 23)
     control:SetPoint("TOPLEFT", x, y)
     control:SetAutoFocus(false)
     control:SetNumeric(not row.itemID)
@@ -100,7 +100,7 @@ local function numericInput(page, row, x, y, apply)
     end
     control:SetScript("OnEditFocusGained", sync)
     control:SetScript("OnEditFocusLost", function(self)
-        local input = self:GetText()
+        local input = strtrim(self:GetText())
         local value = tonumber(input)
         if row.itemID and not value then value = input == "" and 0 or tonumber(input:match("item:(%d+)")) end
         value = value or db[key]
@@ -124,16 +124,43 @@ local function createSettingRow(page, row, y)
     local caption = label(page, row.label, "GameFontHighlight", 19, y - 5, 270)
     local control
     if row.choices then
+        local input
         control = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
         control:SetSize(144, 24)
         control:SetPoint("TOPLEFT", 300, y)
+        if row.itemID then
+            input = numericInput(page, row, 307, y, function()
+                input:Hide()
+                control:Show()
+                apply()
+                sync()
+            end, 130)
+            input:Hide()
+            attachTooltip(input, "Custom item", "Enter an item ID or paste an item link. Press Enter to save or Escape to cancel.")
+        end
         control:SetupMenu(function(_, menu)
+            local customID = row.itemID and db[key]
             for _, choice in ipairs(row.choices()) do
                 local value, caption = choice[1], choice[2]
+                if customID == value then customID = nil end
                 menu:CreateRadio(caption, function() return db[key] == value end, function()
                     db[key] = value
                     apply()
+                    if input then sync() end
                 end)
+            end
+            if input then
+                local function editItem()
+                    control:Hide()
+                    input:Show()
+                    input:SetFocus()
+                    input:HighlightText()
+                end
+                if customID then
+                    menu:CreateRadio(("Custom item #%d"):format(customID), function() return db[key] == customID end, editItem)
+                else
+                    menu:CreateButton("Enter custom item…", editItem)
+                end
             end
         end)
         sync = function() control:GenerateMenu() end
@@ -253,7 +280,7 @@ local function attachSettingsSearch(canvas, helpScroll, footer, pages)
                 row:SetHeight(caption and math.max(49, 33 + math.ceil(caption:GetStringHeight())) or 49)
                 results[#results + 1] = {
                     row = row, sync = sync, choices = spec.choices,
-                    keywords = (path .. " " .. spec.label):lower(),
+                    keywords = (path .. " " .. spec.label .. (spec.itemID and " custom item id link" or "")):lower(),
                 }
             end
         end
@@ -367,20 +394,23 @@ function Watch.CreateOptions()
     aspects[#aspects + 1] = {label = "Test alert", width = 212, action = function() Watch.Test("aspect") end}
 
     local function saveRaidSettings() end
-    local mainSpec = {
-        key = "mainSpec", label = "Main spec",
-        hint = "Checks your highest talent tree on instance entry and in the raid check when a main spec is selected.",
-        choices = function()
-            local choices = {{0, "Disabled"}}
-            for index, name in ipairs(Watch.hunterSpecNames) do
-                choices[#choices + 1] = {index, name}
-            end
-            return choices
-        end,
+    local function raidItem(key, text, presets, action)
+        presets[#presets + 1] = {0, "Skip item"}
+        return {key = key, label = text, itemID = true, apply = action or saveRaidSettings,
+            choices = function() return presets end,
+            hint = "Select a suggested item, enter a custom item ID or link, or skip this item check."}
+    end
+    local raidSpec = {
+        key = "raidSpecGroup", label = "Raid specialization",
+        hint = "Checks your active dual spec on instance entry and in the raid check. Default: Disabled.",
+        choices = function() return {{0, "Disabled"}, {1, "Primary"}, {2, "Secondary"}} end,
     }
     local pages = {
         aspects,
-        {title = "Auto Tracking", restore = Watch.UpdateTracking, note = "WoW can hide enemy creature types in PvP, so HunterWatch uses the selected PvP tracking mode. WoW can also block tracking changes during combat.",
+        {title = "Auto Tracking", restore = function()
+                Watch.UpdateTracking()
+                Watch.UpdateTrackingWarning()
+            end, note = "WoW can hide enemy creature types in PvP, so HunterWatch uses the selected PvP tracking mode. WoW can also block tracking changes during combat.",
             {heading = "Target matching"},
             setting("autoTrack", "Match tracking to my current target", Watch.UpdateTracking,
                 "Matches living, attackable creatures outside dungeons and raids, including neutral ones."),
@@ -409,6 +439,10 @@ function Watch.CreateOptions()
                 choices = function()
                     return {{"humanoids", "Track Humanoids"}, {"hidden", "Track Hidden"}, {"off", "Disabled"}}
                 end},
+            {heading = "Warnings"},
+            {key = "trackingWarningSpecGroup", label = "Tracking warning spec", apply = Watch.UpdateTrackingWarning,
+                hint = "Warns when no tracking is active on the selected dual spec. Default: Primary.",
+                choices = function() return {{1, "Primary"}, {2, "Secondary"}} end},
         },
         {title = "Feign Death", restore = Watch.CancelFeignCheck,
             note = "Checks hostile PvE creatures. Enemy nameplates help detect nearby attackers.",
@@ -423,9 +457,10 @@ function Watch.CreateOptions()
             note = "Monitor your pet’s presence, health, happiness, and Growl autocast.",
             {heading = "Warnings"},
             setting("petPresenceAlert", "Warn if my pet is missing or dead", Watch.UpdatePet,
-                "Warns if your pet is still dead four seconds after combat ends or after its death is detected outside combat. Also warns Beast Mastery hunters if their pet is missing. Dismissing your pet suppresses this reminder."),
-            setting("petBeastMasteryOnly", "Track pet only in Beast Mastery", Watch.UpdatePet,
-                "Limits automatic pet warnings and the low-health icon to Beast Mastery."),
+                "Warns if your pet is missing or if it is still dead four seconds after combat ends or its death is detected outside combat. Dismissing your pet suppresses the missing-pet reminder."),
+            {key = "petSpecGroup", label = "Track pet on", apply = Watch.UpdatePet,
+                hint = "Controls which dual spec shows automatic pet warnings and the low-health icon. Default: Both.",
+                choices = function() return {{0, "Both"}, {1, "Primary"}, {2, "Secondary"}} end},
             setting("petHealthAlert", "Show low pet health icon", Watch.UpdatePet,
                 "Shows a glowing Mend Pet icon over the happiness indicator below the health threshold. Left-click the indicator to cast Mend Pet if learned."),
             {key = "petHealthThreshold", label = "Low pet health threshold (%)", numeric = true, apply = Watch.UpdatePet,
@@ -451,48 +486,72 @@ function Watch.CreateOptions()
             warningDuration("ammoWarningDuration"),
             test("ammo"),
         },
-        {title = "Raid Check", restore = saveRaidSettings,
+        {title = "Raid Check", restore = Watch.UpdateRaidBuffAlerts,
             note = "Reports your readiness in chat when you join a raid or your party converts to a raid. Personal bank stock is shown separately when available.",
-            {heading = "Supplies"},
             setting("raidCheck", "Check supplies when joining a raid", saveRaidSettings,
                 "Checks once when you join a raid or your party converts to a raid. Enabled by default."),
-            {key = "raidFoodID", label = "Buff food item ID", numeric = true, itemID = true, apply = saveRaidSettings,
-                hint = ("Default: Swiftstrike Steak (item %d). Enter an item ID or paste a link. Leave empty to skip.")
-                    :format(Watch.DefaultValue("raidFoodID"))},
+            {label = "Test check", action = Watch.TestRaidCheck},
+            {heading = "Food and water"},
+            raidItem("raidFoodID", "Buff food", {
+                {Watch.DefaultValue("raidFoodID"), "Swiftstrike Steak"},
+                {250069, "Flank au Poivre"},
+                {13928, "Grilled Squid"},
+                {13931, "Nightfin Soup"},
+            }),
             {key = "raidFoodMinimum", label = "Minimum buff food", numeric = true, apply = saveRaidSettings,
                 hint = ("Default: %d. Set to 0 to skip."):format(Watch.DefaultValue("raidFoodMinimum"))},
             {key = "raidWaterMinimum", label = "Minimum water", numeric = true, apply = saveRaidSettings,
                 hint = ("Counts Morning Glory Dew and comparable or stronger drinks. Default: %d. Set to 0 to skip.")
                     :format(Watch.DefaultValue("raidWaterMinimum"))},
-            {key = "raidFlaskID", label = "Flask item ID", numeric = true, itemID = true, apply = saveRaidSettings,
-                hint = ("Default: Flask of Distilled Wisdom (item %d). Enter an item ID or paste a link. Leave empty to skip.")
-                    :format(Watch.DefaultValue("raidFlaskID"))},
+            {heading = "Flasks and elixirs"},
+            raidItem("raidFlaskID", "Flask", {
+                {Watch.DefaultValue("raidFlaskID"), "Flask of Distilled Wisdom"},
+                {13510, "Flask of the Titans"},
+                {274274, "Flask of Natural Aggression"},
+            }, Watch.UpdateRaidBuffAlerts),
             {key = "raidFlaskMinimum", label = "Minimum flasks", numeric = true, apply = saveRaidSettings,
                 hint = ("Default: %d. Set to 0 to skip."):format(Watch.DefaultValue("raidFlaskMinimum"))},
-            {key = "raidElixirID", label = "Elixir item ID", numeric = true, itemID = true, apply = saveRaidSettings,
-                hint = ("Enter an item ID or paste an item link. Default: Elixir of the Mongoose (%d).")
-                    :format(Watch.DefaultValue("raidElixirID"))},
+            raidItem("raidElixirID", "Elixir", {
+                {Watch.DefaultValue("raidElixirID"), "Elixir of the Mongoose"},
+                {9187, "Elixir of Greater Agility"},
+                {250341, "Greater Mageblood Elixir"},
+            }, Watch.UpdateRaidBuffAlerts),
             {key = "raidElixirMinimum", label = "Minimum elixirs", numeric = true, apply = saveRaidSettings,
                 hint = ("Default: %d. Set to 0 to skip."):format(Watch.DefaultValue("raidElixirMinimum"))},
+            {heading = "Potions"},
             {key = "raidHealingPotionMinimum", label = "Minimum healing potions", numeric = true, apply = saveRaidSettings,
                 hint = ("Counts Major Healing Potions and Restored Healing Potions if they heal at least as much as the lowest Major roll. Default: %d. Set to 0 to skip.")
                     :format(Watch.DefaultValue("raidHealingPotionMinimum"))},
             {key = "raidManaPotionMinimum", label = "Minimum mana potions", numeric = true, apply = saveRaidSettings,
                 hint = ("Counts Major Mana Potions and Restored Mana Potions if they restore at least as much as the lowest Major roll. Default: %d. Set to 0 to skip.")
                     :format(Watch.DefaultValue("raidManaPotionMinimum"))},
+            raidItem("raidCombatPotionID", "Combat potion", {
+                {250943, "Major Frenzy Potion"},
+                {250955, "Potion of Beast Slaying"},
+                {9224, "Potion of Demon Slaying"},
+                {3387, "Limited Invulnerability Potion"},
+            }),
+            {key = "raidCombatPotionMinimum", label = "Minimum combat potions", numeric = true, apply = saveRaidSettings,
+                hint = ("Counts the selected combat potion. Default: %d. Set to 0 to skip.")
+                    :format(Watch.DefaultValue("raidCombatPotionMinimum"))},
+            {heading = "Ammunition and equipment"},
             {key = "raidAmmoMinimum", label = "Minimum ammunition", numeric = true, apply = saveRaidSettings,
                 hint = ("Default: %d shots. Counts Thorium Headed Arrows, Thorium Shells, or stronger ammo that matches your weapon in all carried bags. Set to 0 to skip.")
                     :format(Watch.DefaultValue("raidAmmoMinimum"))},
-            {heading = "Equipment"},
             {key = "raidDurabilityMinimum", label = "Minimum durability (%)", numeric = true, apply = saveRaidSettings,
                 hint = ("Default: %d%%. Warns if any equipped item with durability is below this percentage. Set to 0 to skip.")
                     :format(Watch.DefaultValue("raidDurabilityMinimum"))},
             {key = "raidEquipmentSet", label = "Required equipment set", apply = saveRaidSettings,
                 hint = "Checks whether the selected saved equipment set is fully equipped. Default: No set check.",
                 choices = Watch.RaidEquipmentSetChoices},
-            {label = "Test check", action = Watch.TestRaidCheck},
-            {heading = "Specialization"},
-            mainSpec,
+            raidSpec,
+            {heading = "Warnings"},
+            setting("raidBuffAlerts", "Warn before consumable buffs expire", Watch.UpdateRaidBuffAlerts,
+                "In raid instances, warns at 5, 4, 3, 2, and 1 minute remaining for Well Fed and the configured elixir or flask. Enabled by default."),
+            setting("raidBuffSound", "Consumable buff warning sound", saveRaidSettings,
+                "Plays a sound with consumable buff warnings in raids. Enabled by default."),
+            setting("instanceTrackingSound", "Tracking warning sound", saveRaidSettings,
+                "Plays a sound with the on-screen tracking warning in dungeons and raids. Enabled by default."),
         },
     }
 
