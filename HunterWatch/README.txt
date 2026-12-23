@@ -1,4 +1,4 @@
-HunterWatch 1.4.237
+HunterWatch 1.4.243
 World of Warcraft: Forever 1.60.1
 
 INSTALLATION
@@ -35,9 +35,11 @@ after stepping outside, and while casting a mount in the city.
 Cheetah reminders also pause while NPC dialogs or service windows such as
 mail, the bank, or the auction house are open, and for four seconds afterward.
 An active reminder stays visible until the required aspect is
-detected. Hover over the aspect icon to see which setting triggered it and why. Left-click the icon
-to dismiss the current reminder. It can return in a new
-fight, in another content type, or after the correct aspect has been active.
+detected. Hover over the aspect icon to see which setting triggered it and why.
+Outside combat, left-click a specific learned aspect or Trueshot Aura alert
+to cast the spell. Right-click to dismiss the displayed alert. An aspect
+reminder can return in a new fight, in another content type, or after the
+correct aspect has been active.
 Combat aspect can override the area reminder during combat outside battlegrounds
 and arenas. It uses the area setting by default. After revival, the reminder
 checks again with your current combat and mount settings.
@@ -83,6 +85,9 @@ PET
 With Show low pet health icon enabled, left-click the default pet frame's
 happiness indicator to cast Mend Pet once the spell is learned. Changes to
 the click action take effect outside combat.
+With "Warn if my pet is missing or dead" enabled, select "Warn about a missing
+pet only in combat" to limit the missing-pet warning to combat. This option is
+off by default.
 The Pet page can warn if your pet is still dead four seconds after combat ends.
 Deaths detected outside combat normally warn after four seconds.
 The warning only appears if the pet is still dead.
@@ -129,7 +134,7 @@ better, 2 Flasks of Distilled Wisdom, 5 Elixirs of the Mongoose, 5 Major
 Healing Potions, 5 Major Mana Potions, 3,200 compatible
 shots of Thorium ammo or better in carried bags, and at least 75% durability on each equipped item with
 durability. Set a threshold to zero to skip it. Optionally select a saved
-equipment set to check whether it is fully equipped. Test check reports shortages and unavailable checks in chat.
+equipment set to check whether it is fully equipped. Test alert runs the raid check and reports the result in chat.
 If the raid check is enabled, joining a party also prints a chat warning when
 your carried water is below the water minimum.
 

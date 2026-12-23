@@ -32,7 +32,8 @@ local defaults = {
     trackingLocked = false, trackingDelayMs = 1000, trackOnInstanceEntry = true,
     feignAlert = false, feignSound = true, ammoAlert = true, ammoSound = true,
     ammoOutOfCombatOnly = true,
-    petPresenceAlert = false, petHealthAlert = false, petHappinessAlert = true, petGrowlAlert = true, petSound = true,
+    petPresenceAlert = false, petMissingCombatOnly = false,
+    petHealthAlert = false, petHappinessAlert = true, petGrowlAlert = true, petSound = true,
     petHealthThreshold = 25, petSpecGroup = 0,
     ammoThreshold = 0, iconSize = 44, x = 0, y = 160,
     raidCheck = true, raidBuffAlerts = true, raidBuffSound = true, instanceTrackingSound = true,
@@ -153,7 +154,11 @@ local function ping(enabled)
     if enabled then PlaySound(SOUNDKIT.RAID_WARNING or 8959, "Master") end
 end
 
-local hud = CreateFrame("Frame", nil, UIParent)
+local hud = CreateFrame("Button", nil, UIParent, "InsecureActionButtonTemplate")
+hud:RegisterForClicks("LeftButtonUp")
+hud:SetAttribute("useOnKeyDown", false)
+hud:SetAttribute("type1", "spell")
+hud:SetAttribute("unit", "player")
 hud:SetSize(defaults.iconSize, defaults.iconSize)
 hud:SetFrameStrata("HIGH")
 hud:SetClampedToScreen(true)
@@ -216,7 +221,7 @@ end)
 local activeAspect, pendingAspect, activeTrueshot
 local aspectTooltipRule, aspectTooltipReason
 local aspectTooltipFonts = {}
-local dismissedAspect, dismissedContext
+local dismissedAspect, dismissedContext, dismissedTrueshot
 local unlocked = false
 local dismountUntil = 0
 local lastVisibleReminderIcon
@@ -244,19 +249,43 @@ local function hideAspectTooltip(self)
     if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
 end
 
+local function alertSpell()
+    if unlocked or Watch.aspectPreview or reminderHiddenByMount() then return end
+    if activeAspect then
+        if knownAspects[pendingAspect] then return spellName(pendingAspect) end
+    elseif activeTrueshot then
+        return spellName(trueshotID)
+    end
+end
+
+hud:SetScript("PreClick", function(self)
+    if not InCombatLockdown() then
+        self:SetAttribute("spell", alertSpell())
+    end
+end)
+
 local function showAspectTooltip(self)
-    if not pendingAspect or unlocked or reminderHiddenByMount() then return end
+    if unlocked or reminderHiddenByMount() then return end
+    if not Watch.aspectPreview and not activeAspect and not activeTrueshot then return end
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:ClearLines()
-    local required = (shortAspectName(pendingAspect) or "Aspect") .. " required"
-    GameTooltip:AddLine(required)
-    local detail = aspectTooltipReason or aspectTooltipRule
-    if aspectTooltipRule and aspectTooltipReason then
-        detail = aspectTooltipRule .. " · " .. aspectTooltipReason
+    if Watch.aspectPreview then
+        GameTooltip:AddLine("Test alert")
+    elseif activeAspect then
+        GameTooltip:AddLine((shortAspectName(pendingAspect) or "Aspect") .. " required")
+        local detail = aspectTooltipReason or aspectTooltipRule
+        if aspectTooltipRule and aspectTooltipReason then
+            detail = aspectTooltipRule .. " · " .. aspectTooltipReason
+        end
+        if detail then GameTooltip:AddLine(detail, 1, 1, 1, true) end
+    else
+        GameTooltip:AddLine("Trueshot Aura required")
     end
-    if detail then GameTooltip:AddLine(detail, 1, 1, 1, true) end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("LMB: Dismiss alert", 0.75, 0.75, 0.75, true)
+    if not InCombatLockdown() and alertSpell() then
+        GameTooltip:AddLine("LMB: Cast spell", 0.75, 0.75, 0.75, true)
+    end
+    GameTooltip:AddLine("RMB: Dismiss alert", 0.75, 0.75, 0.75, true)
     shrinkAspectTooltipLine(1, 2)
     shrinkAspectTooltipLine(GameTooltip:NumLines(), 1)
     GameTooltip:Show()
@@ -273,10 +302,10 @@ local function render()
     local hideReminder = reminderHiddenByMount()
     local texture = Watch.aspectPreview and aspectIcon.previewTexture or moveIcon
     if not texture and not hideReminder then texture = activeAspect or activeTrueshot end
-    if unlocked or hideReminder or not activeAspect then hideAspectTooltip(hud) end
+    if unlocked or not texture then hideAspectTooltip(hud) end
     if texture then aspectIcon:SetTexture(texture) end
     hud:SetShown(not not texture)
-    hud:EnableMouse(unlocked or (activeAspect ~= nil and not hideReminder))
+    hud:EnableMouse(not not texture)
     animateAlert(not not texture)
 end
 
@@ -727,7 +756,10 @@ local function updateAspect()
     aspectTooltipReason = texture and tooltipReason or nil
     activeAspect = texture
     local _, missingTrueshot = trueshotStatus()
-    activeTrueshot = missingTrueshot and safe(C_Spell.GetSpellTexture, trueshotID) or nil
+    if not missingTrueshot then dismissedTrueshot = nil end
+    local trueshot = missingTrueshot and not dismissedTrueshot and safe(C_Spell.GetSpellTexture, trueshotID) or nil
+    refreshTooltip = refreshTooltip or activeTrueshot ~= trueshot
+    activeTrueshot = trueshot
     local icon = not reminderHiddenByMount() and (activeAspect or activeTrueshot) or nil
     if icon and icon ~= lastVisibleReminderIcon then
         ping(aspectSoundEnabled(activeAspect and expected))
@@ -765,10 +797,18 @@ local function checkAfterRevive()
 end
 
 hud:SetScript("OnMouseUp", function(_, button)
-    if button ~= "LeftButton" or unlocked or not pendingAspect then return end
-    dismissedAspect, dismissedContext = pendingAspect, Watch.Context()
+    if button ~= "RightButton" or unlocked then return end
     hideAspectTooltip(hud)
-    if pendingAspect == 13165 and dismissedContext == "pvp" then bgCheetahHint = false end
+    if Watch.aspectPreview then
+        Watch.aspectPreview, aspectIcon.previewTexture = nil, nil
+        render()
+        return
+    elseif activeAspect then
+        dismissedAspect, dismissedContext = pendingAspect, Watch.Context()
+        if pendingAspect == 13165 and dismissedContext == "pvp" then bgCheetahHint = false end
+    elseif activeTrueshot then
+        dismissedTrueshot = true
+    end
     updateAspect()
 end)
 
@@ -1578,6 +1618,9 @@ local function updatePet(afterCombat)
     elseif not db.petPresenceAlert then
         warning = nil
     end
+    if warning == "missing" and db.petMissingCombatOnly and not InCombatLockdown() then
+        warning = nil
+    end
     if warning == "missing" and GetTime() < petMissingAfterTalentChangeAt then return end
     if warning ~= "dead" then
         petDeathWarnAt = nil
@@ -1640,7 +1683,9 @@ local function report(message)
     DEFAULT_CHAT_FRAME:AddMessage("HW - " .. message, 1, 1, 1)
 end
 
-local function checkAspects()
+local manualChecks = {}
+
+function manualChecks.aspects()
     local context = Watch.Context()
     if context == "inn" then
         report("Aspects: reminder disabled in inns.")
@@ -1657,17 +1702,17 @@ local function checkAspects()
 
 end
 
-local function checkTrueshot()
+function manualChecks.trueshot()
     local status, missing = trueshotStatus()
     if missing and activeAspect then status = status .. "; aspect warning shown first" end
     report("Trueshot Aura: " .. status .. ".")
 end
 
-local function checkPet()
+function manualChecks.pet()
     report("Pet: " .. petStatus() .. ".")
 end
 
-local function checkTracking()
+function manualChecks.tracking()
     local wanted, _, detail = wantedTracking()
     if wanted then
         local entry = trackingEntries()[wanted]
@@ -1679,7 +1724,7 @@ local function checkTracking()
     end
 end
 
-local function checkAmmo()
+function manualChecks.ammo()
     local ranged, ammo, count, required, mismatch, bagName, slots = ammoSnapshot()
     local ammoDetail = "no compatible ranged weapon detected"
     if ranged then
@@ -1877,7 +1922,7 @@ local function reportRaidCheck(test, showSuccess)
     end
     if db.raidCombatPotionID > 0 and db.raidCombatPotionMinimum > 0 then
         local count, bank = raidItemCounts(db.raidCombatPotionID)
-        checkCount("Combat potions", count, db.raidCombatPotionMinimum, bank, potions)
+        checkCount("Potions", count, db.raidCombatPotionMinimum, bank, potions)
     end
     if #potions > 0 then results[#results + 1] = table.concat(potions, " · ") end
     if db.raidAmmoMinimum > 0 then
@@ -1929,10 +1974,10 @@ local function reportRaidCheck(test, showSuccess)
 end
 
 function Watch.TestRaidCheck()
-    reportRaidCheck(true)
+    reportRaidCheck(true, true)
 end
 
-local function checkFeign()
+function manualChecks.feign()
     if not feignWarningAllowed() then
         report("Feign Death: PvE check unavailable or disabled.")
     elseif next(enemiesStillTargeting()) then
@@ -1942,11 +1987,9 @@ local function checkFeign()
     end
 end
 
-local manualChecks = {
-    aspects = checkAspects, trueshot = checkTrueshot, tracking = checkTracking,
-    pet = checkPet, feign = checkFeign, ammo = checkAmmo,
-    raid = function() reportRaidCheck(nil, true) end,
-}
+function manualChecks.raid()
+    reportRaidCheck(nil, true)
+end
 
 function Watch.Check(kind)
     if kind and kind ~= "" then
@@ -1954,11 +1997,11 @@ function Watch.Check(kind)
         if not check then return false end
         check()
     else
-        checkAspects()
-        checkTrueshot()
-        checkPet()
-        checkTracking()
-        checkAmmo()
+        manualChecks.aspects()
+        manualChecks.trueshot()
+        manualChecks.pet()
+        manualChecks.tracking()
+        manualChecks.ammo()
     end
     return true
 end
@@ -2312,6 +2355,7 @@ local handlers = {
         queuePetCheck()
     end,
     PLAYER_REGEN_ENABLED = function()
+        if db.petMissingCombatOnly and petWarning == "missing" then petWarning = nil end
         local petDeathDeadline = GetTime() + 4
         petDeathAfterCombatAt = petDeathDeadline
         C_Timer.After(4, function()

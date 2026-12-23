@@ -458,6 +458,8 @@ function Watch.CreateOptions()
             {heading = "Warnings"},
             setting("petPresenceAlert", "Warn if my pet is missing or dead", Watch.UpdatePet,
                 "Warns if your pet is missing or if it is still dead four seconds after combat ends or its death is detected outside combat. Dismissing your pet suppresses the missing-pet reminder."),
+            setting("petMissingCombatOnly", "Warn about a missing pet only in combat", Watch.UpdatePet,
+                "Requires Warn if my pet is missing or dead. Dead-pet warnings still appear outside combat."),
             {key = "petSpecGroup", label = "Track pet on", apply = Watch.UpdatePet,
                 hint = "Controls which dual spec shows automatic pet warnings and the low-health icon. Default: Both.",
                 choices = function() return {{0, "Both"}, {1, "Primary"}, {2, "Secondary"}} end},
@@ -490,7 +492,6 @@ function Watch.CreateOptions()
             note = "Reports your readiness in chat when you join a raid or your party converts to a raid. Personal bank stock is shown separately when available.",
             setting("raidCheck", "Check supplies when joining a raid", saveRaidSettings,
                 "Checks once when you join a raid or your party converts to a raid. Enabled by default."),
-            {label = "Test check", action = Watch.TestRaidCheck},
             {heading = "Food and water"},
             raidItem("raidFoodID", "Buff food", {
                 {Watch.DefaultValue("raidFoodID"), "Swiftstrike Steak"},
@@ -552,6 +553,7 @@ function Watch.CreateOptions()
                 "Plays a sound with consumable buff warnings in raids. Enabled by default."),
             setting("instanceTrackingSound", "Tracking warning sound", saveRaidSettings,
                 "Plays a sound with the on-screen tracking warning in dungeons and raids. Enabled by default."),
+            {label = "Test alert", action = Watch.TestRaidCheck},
         },
     }
 
